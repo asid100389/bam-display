@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BA^M">
+<meta name="theme-color" content="#0b0e11">
+<title>BA^M ambient glucose</title>
+<meta name="claude:search" content="A bedside ambient glucose display for an iPad: the whole screen is a slowly breathing field of soft colour that shows whether glucose is low, in range or high, with a faint trend arrow. Tap to see the number. It reads from a Nightscout site and has a demo mode with test scenarios. Similar to a glucose night light or CGM lamp.">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='42%25' r='70%25'%3E%3Cstop offset='0' stop-color='%237da294'/%3E%3Cstop offset='1' stop-color='%231b2522'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='180' height='180' fill='url(%23g)'/%3E%3Ctext x='90' y='112' font-family='Helvetica' font-weight='200' font-size='56' fill='%23ece9e2' text-anchor='middle'%3E%5E%3C/text%3E%3C/svg%3E">
+<style>
+/*
+VOICE: quiet, bedroom-safe, ambient over clinical; colour first, numbers only on request
+IDEA: a night light whose colour is the glucose state; the room's mood shifts rather than an alarm firing
+PICTURE: the full-screen breathing colour field itself, with a darker trend arrow at the foot
+COLOUR and TYPE: dusty rose / eucalyptus mist / warm sand on near-black; thin rounded system type
+LAYOUT: setup is one calm column of frosted cards over a drifting aurora in the chosen palette
+*/
+:root{
+  color-scheme:dark;
+  --c-low:#b4767f; --c-range:#7da294; --c-high:#bfa27a; --field:#7da294;
+  --ink:#ece9e2; --ink-soft:rgba(236,233,226,.62); --ink-faint:rgba(236,233,226,.40);
+  --glass:rgba(255,255,255,.05); --line:rgba(255,255,255,.10); --stale:#3a3e44;
+  --warn:#e6b3ba;
+}
+*{margin:0;padding:0;box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:#0b0e11;color:var(--ink);font:16px/1.5 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--c-range);outline-offset:2px}
+
+/* ---------- home ---------- */
+#home{position:relative;min-height:100%;display:flex;flex-direction:column;align-items:center;
+  padding:calc(env(safe-area-inset-top,0px) + 8vh) max(20px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom,0px) + 8vh) max(20px,env(safe-area-inset-left))}
+#home.hidden{display:none}
+.aurora{position:fixed;inset:0;pointer-events:none;overflow:hidden;filter:blur(70px);opacity:.5}
+.aurora i{position:absolute;border-radius:50%}
+.aurora i:nth-child(1){width:55vmax;height:55vmax;left:-18vmax;top:-14vmax;background:radial-gradient(circle,var(--c-range),transparent 65%);animation:d1 26s ease-in-out infinite alternate}
+.aurora i:nth-child(2){width:44vmax;height:44vmax;right:-16vmax;top:22vh;background:radial-gradient(circle,var(--c-high),transparent 65%);animation:d2 32s ease-in-out infinite alternate;opacity:.55}
+.aurora i:nth-child(3){width:40vmax;height:40vmax;left:8vw;bottom:-20vmax;background:radial-gradient(circle,var(--c-low),transparent 65%);animation:d3 38s ease-in-out infinite alternate;opacity:.4}
+@keyframes d1{to{transform:translate(7vw,6vh) scale(1.12)}}
+@keyframes d2{to{transform:translate(-8vw,-5vh) scale(1.08)}}
+@keyframes d3{to{transform:translate(6vw,-7vh) scale(1.15)}}
+#home>*{position:relative;z-index:1}
+.logo{font-size:clamp(52px,14vw,80px);font-weight:100;letter-spacing:.14em;line-height:1;display:flex;align-items:baseline;user-select:none;text-shadow:0 0 60px rgba(125,162,148,.25)}
+.logo .caret{color:var(--c-range);font-weight:200;display:inline-block;animation:float 5s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(-.03em);opacity:.65}50%{transform:translateY(-.15em);opacity:1}}
+.tagline{margin-top:14px;color:var(--ink-faint);font-size:14px;letter-spacing:.2em}
+.setup{width:100%;max-width:460px;margin-top:6vh;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:24px;padding:22px 20px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.card h2{font-size:14px;font-weight:500;color:var(--ink-soft);margin-bottom:14px;text-align:center}
+.spectrum{height:52px;border-radius:26px;display:flex;box-shadow:inset 0 0 24px rgba(0,0,0,.22),0 4px 26px rgba(0,0,0,.3);
+  background:linear-gradient(90deg,var(--c-low) 0%,var(--c-low) 22%,var(--c-range) 40%,var(--c-range) 60%,var(--c-high) 78%,var(--c-high) 100%)}
+.spectrum span{flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:rgba(10,12,14,.55)}
+.spec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px;text-align:center}
+.spec input[type=color]{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:transparent;padding:3px;-webkit-appearance:none;appearance:none}
+.spec input[type=color]::-webkit-color-swatch-wrapper{padding:2px;border-radius:50%}
+.spec input[type=color]::-webkit-color-swatch{border:none;border-radius:50%}
+.thresh{margin-top:10px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:var(--ink-faint);white-space:nowrap}
+.thresh input{width:64px;padding:9px 4px;text-align:center;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.25);font-size:16px;font-variant-numeric:tabular-nums}
+.hint{margin-top:12px;font-size:13px;color:var(--ink-faint);text-align:center}
+.link{display:block;margin:8px auto 0;background:none;border:none;color:var(--ink-faint);font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:44px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.presets button{border:1px solid var(--line);background:rgba(0,0,0,.2);border-radius:999px;padding:8px 14px;font-size:13px;color:var(--ink-soft);min-height:40px;display:flex;align-items:center;gap:6px}
+.presets b{display:inline-block;width:10px;height:10px;border-radius:50%}
+.seg{display:flex;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:44px;border:none;border-radius:999px;background:transparent;color:var(--ink-faint);font-size:15px;transition:background .25s,color .25s}
+.seg button.on{background:color-mix(in srgb,var(--c-range) 30%,transparent);color:var(--ink);font-weight:600}
+.field{margin-top:14px}
+.field label{display:block;font-size:13px;color:var(--ink-faint);margin:0 0 6px 6px}
+.field input{width:100%;padding:13px 16px;border-radius:16px;border:1px solid var(--line);background:rgba(0,0,0,.25);font-size:16px}
+.field input::placeholder{color:var(--ink-faint)}
+.row{display:flex;align-items:center;gap:14px}
+.row input[type=range]{flex:1;accent-color:var(--c-range);min-height:44px}
+#dimVal{font-size:13px;color:var(--ink-faint);width:40px;text-align:right}
+.check{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--ink-soft);min-height:44px;margin-top:6px}
+.check input{width:22px;height:22px;accent-color:var(--c-range)}
+.small{font-size:13px;color:var(--ink-faint);line-height:1.55;margin-top:12px}
+.btn2{margin-top:12px;width:100%;min-height:44px;border-radius:999px;border:1px solid var(--line);background:rgba(0,0,0,.2);font-size:15px;color:var(--ink-soft)}
+#testOut{margin-top:10px;font-size:14px;line-height:1.5;color:var(--ink-soft);min-height:1.2em;text-align:center}
+#testOut.bad{color:var(--warn)}
+.framenote{display:none;margin-top:12px;padding:12px 14px;border-radius:16px;border:1px solid rgba(230,179,186,.35);background:rgba(180,118,127,.10);font-size:13px;line-height:1.55;color:var(--warn)}
+.framed .framenote{display:block}
+.start{width:100%;min-height:56px;border-radius:999px;border:none;font-size:17px;font-weight:600;letter-spacing:.06em;color:#0a1310;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--c-range) 88%,white),color-mix(in srgb,var(--c-range) 70%,black));
+  box-shadow:0 10px 40px color-mix(in srgb,var(--c-range) 35%,transparent);margin-top:4px}
+.start:active{transform:scale(.985)}
+#homeStatus{font-size:14px;color:var(--warn);min-height:1.2em;text-align:center}
+.notice{padding:16px 18px;border-radius:20px;background:rgba(0,0,0,.2);border:1px solid var(--line);font-size:13px;line-height:1.65;color:var(--ink-faint);text-align:center}
+
+/* ---------- display ---------- */
+#display{position:fixed;inset:0;display:none;overflow:hidden;background:#000;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#display.on{display:block}
+body.viewing{overflow:hidden}
+#fieldbg{position:absolute;inset:0;
+  background:radial-gradient(ellipse 120% 90% at 50% 42%,var(--field) 0%,color-mix(in srgb,var(--field) 72%,black) 55%,color-mix(in srgb,var(--field) 45%,black) 100%);
+  animation:breathe 10s ease-in-out infinite;transition:background 3s ease}
+@keyframes breathe{0%,100%{filter:brightness(.84)}50%{filter:brightness(1.06)}}
+#display.urgent #fieldbg{animation-duration:3.5s}
+#display.stale #fieldbg,#display.nodata #fieldbg{animation:none;background:radial-gradient(ellipse 120% 90% at 50% 42%,var(--stale) 0%,#16181b 60%,#0a0b0d 100%)}
+#trend{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 6vh);text-align:center;font-size:clamp(44px,9vmin,96px);font-weight:300;
+  color:color-mix(in srgb,var(--field) 52%,black);transition:color 3s ease;pointer-events:none}
+#display.stale #trend,#display.nodata #trend{color:transparent}
+#reveal{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .7s ease;text-shadow:0 2px 34px rgba(0,0,0,.35);padding:24px;text-align:center}
+#reveal.show{opacity:1}
+#reveal .num{font-size:clamp(96px,30vmin,300px);font-weight:100;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#reveal .sub{margin-top:2vh;font-size:clamp(15px,2.4vmin,22px);color:var(--ink-soft);letter-spacing:.06em}
+#reveal .warn{color:var(--warn);font-weight:600}
+#reveal .err{display:block;margin-top:.6em;font-size:.85em;color:var(--ink-faint)}
+#scenSeg button{flex:1 1 30%}
+#display.stale #reveal .num,#display.nodata #reveal .num{color:#9aa0a8}
+#demoTag{position:absolute;top:calc(env(safe-area-inset-top,0px) + 18px);left:20px;font-size:13px;color:rgba(255,255,255,.35);letter-spacing:.12em;display:none;pointer-events:none}
+#display.demo #demoTag{display:block}
+#backBtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:56px;height:56px;border-radius:50%;border:none;background:transparent;color:rgba(255,255,255,.6);font-size:22px;opacity:.22;transition:opacity .3s}
+#backBtn:focus-visible,#backBtn:hover{opacity:1}
+#dimmer{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:5}
+@media (prefers-reduced-motion:reduce){.aurora i,.logo .caret,#fieldbg{animation:none}}
+</style>
+</head>
+<body>
+
+<section id="home">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="logo" aria-label="BA^M">BA<span class="caret">^</span>M</div>
+  <div class="tagline">bedside ambient monitor</div>
+
+  <div class="setup">
+    <div class="card">
+      <h2>Colours and ranges</h2>
+      <div class="spectrum" aria-hidden="true"><span>low</span><span>in range</span><span>high</span></div>
+      <div class="spec">
+        <div><input type="color" id="cLow" aria-label="Low colour">
+          <div class="thresh">below <input type="number" id="lowT" inputmode="decimal" step="any" aria-label="Low threshold"></div></div>
+        <div><input type="color" id="cRange" aria-label="In range colour">
+          <div class="thresh"><span id="rangeLabel"></span></div></div>
+        <div><input type="color" id="cHigh" aria-label="High colour">
+          <div class="thresh">above <input type="number" id="highT" inputmode="decimal" step="any" aria-label="High threshold"></div></div>
+      </div>
+      <div class="presets" id="presets"></div>
+      <div class="hint" id="unitHint"></div>
+      <button class="link" id="resetColors" type="button">Reset to default colours</button>
+    </div>
+
+    <div class="card">
+      <h2>Units</h2>
+      <div class="seg" id="unitSeg"><button type="button" data-v="mmol">mmol/L</button><button type="button" data-v="mgdl">mg/dL</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Data source</h2>
+      <div class="seg" id="srcSeg"><button type="button" data-v="demo">Demo</button><button type="button" data-v="nightscout">Nightscout</button></div>
+      <div id="demoFields">
+        <p class="small">Demo makes up readings so you can see each state. Pick a scenario:</p>
+        <div class="seg" id="scenSeg" style="margin-top:10px;flex-wrap:wrap;border-radius:22px">
+          <button type="button" data-v="drift">Drift</button><button type="button" data-v="range">In range</button><button type="button" data-v="rising">Rising</button><button type="button" data-v="falling">Falling low</button><button type="button" data-v="lost">Signal lost</button>
+        </div>
+      </div>
+      <div id="nsFields">
+        <div class="field"><label for="nsUrl">Nightscout address</label>
+          <input type="url" id="nsUrl" placeholder="https://yoursite.example.com" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+        <div class="field"><label for="nsToken">Read-only token (if your site needs one)</label>
+          <input type="password" id="nsToken" placeholder="e.g. bam-1a2b3c4d5e6f7a8b" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></div>
+        <button class="btn2" id="testBtn" type="button">Test connection</button>
+        <div id="testOut" role="status"></div>
+        <div class="framenote">This copy is running inside claude.ai, which blocks connections to other websites, so live Nightscout data can't load here. Demo works. For live data, open your own hosted copy of this page.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Night</h2>
+      <div class="row"><input type="range" id="dim" min="0" max="85" aria-label="Night dimming"><span id="dimVal"></span></div>
+      <label class="check"><input type="checkbox" id="autoStart"> Open straight to the display next time</label>
+    </div>
+
+    <button class="start" id="startBtn" type="button">begin</button>
+    <div id="homeStatus" role="status"></div>
+    <div class="notice">BA^M is a comfort display, not a medical device. It can lose signal or lag, and it only reads data. Keep the Dexcom app's alarms on, and never rely on this display for urgent lows or highs. Tap the display to see the number; the gear in the corner brings you back here.</div>
+  </div>
+</section>
+
+<section id="display" aria-label="Ambient glucose display">
+  <div id="fieldbg"></div>
+  <div id="trend" aria-hidden="true"></div>
+  <div id="demoTag">DEMO</div>
+  <div id="reveal" aria-live="polite"><div class="num">—</div><div class="sub">starting</div></div>
+  <div id="dimmer"></div>
+  <button id="backBtn" type="button" aria-label="Back to setup">⚙</button>
+</section>
+
+<script>
+{
+  const MG = 18.016;
+  const STALE_MIN = 11, URGENT_LOW = 55, URGENT_HIGH = 250; // mg/dL
+  const REVEAL_MS = 8000, POLL_MS = 60000;
+  const DEFAULTS = { cLow: '#b4767f', cRange: '#7da294', cHigh: '#bfa27a' };
+  const PRESETS = [
+    { name: 'Dusk', cLow: '#b4767f', cRange: '#7da294', cHigh: '#bfa27a' },
+    { name: 'Forest', cLow: '#a8705a', cRange: '#5f8a6e', cHigh: '#9a9a62' },
+    { name: 'Candle', cLow: '#b06a6a', cRange: '#c49a6c', cHigh: '#8f7aa8' },
+    { name: 'Tide', cLow: '#a7728f', cRange: '#5f8fa3', cHigh: '#b9a57a' }
+  ];
+  const ARROWS = { DoubleUp: '↑↑', SingleUp: '↑', FortyFiveUp: '↗', Flat: '→', FortyFiveDown: '↘', SingleDown: '↓', DoubleDown: '↓↓' };
+
+  const mem = {};
+  const store = {
+    get(k) { try { const v = localStorage.getItem('bam.' + k); return v === null ? (k in mem ? mem[k] : null) : v; } catch (e) { return k in mem ? mem[k] : null; } },
+    set(k, v) { mem[k] = String(v); try { localStorage.setItem('bam.' + k, String(v)); } catch (e) {} }
+  };
+  const num = (v, d) => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : d; };
+
+  const S = {
+    src: store.get('src') || 'demo',
+    scen: store.get('scen') || 'drift',
+    nsUrl: store.get('nsUrl') || '',
+    nsToken: store.get('nsToken') || '',
+    unit: store.get('unit') || 'mmol',
+    low: num(store.get('low'), 70),     // stored in mg/dL (same keys as the July version)
+    high: num(store.get('high'), 180),
+    dim: parseInt(store.get('dim') || '0', 10) || 0,
+    cLow: store.get('cLow') || DEFAULTS.cLow,
+    cRange: store.get('cRange') || DEFAULTS.cRange,
+    cHigh: store.get('cHigh') || DEFAULTS.cHigh,
+    autoStart: store.get('autoStart') !== 'false'
+  };
+
+  const $ = id => document.getElementById(id);
+  const display = $('display'), reveal = $('reveal');
+  const numEl = reveal.querySelector('.num'), subEl = reveal.querySelector('.sub');
+  const framed = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+  if (framed) document.body.classList.add('framed');
+
+  let readings = [];          // oldest first: {mgdl, ts, dir}
+  let lastError = '';         // '' when the last fetch worked
+  let pollTimer = null, demoTimer = null, revealTimer = null, wakeLock = null;
+
+  /* ---------- helpers ---------- */
+  const fmt = mg => S.unit === 'mmol' ? (mg / MG).toFixed(1) : String(Math.round(mg));
+  const unitLabel = () => S.unit === 'mmol' ? 'mmol/L' : 'mg/dL';
+  function stateFor(mg) {
+    if (mg < S.low) return mg < Math.min(URGENT_LOW, S.low) ? 'urgent low' : 'low';
+    if (mg > S.high) return mg > Math.max(URGENT_HIGH, S.high) ? 'urgent high' : 'high';
+    return 'in range';
+  }
+  const colorFor = st => st.includes('low') ? S.cLow : st.includes('high') ? S.cHigh : S.cRange;
+  function applyColors() {
+    const r = document.documentElement.style;
+    r.setProperty('--c-low', S.cLow); r.setProperty('--c-range', S.cRange); r.setProperty('--c-high', S.cHigh);
+  }
+  function minsAgo(ts) { return (Date.now() - ts) / 60000; }
+
+  /* ---------- render ---------- */
+  function render() {
+    const latest = readings[readings.length - 1];
+    display.classList.toggle('demo', S.src === 'demo');
+    if (!latest) {
+      display.classList.add('nodata'); display.classList.remove('stale', 'urgent');
+      $('trend').textContent = '';
+      numEl.textContent = '—';
+      subEl.innerHTML = '';
+      const span = document.createElement('span'); span.className = 'warn';
+      span.textContent = lastError || 'waiting for first reading';
+      subEl.appendChild(span);
+      if (lastError) showReveal(true); else releaseReveal();
+      return;
+    }
+    display.classList.remove('nodata');
+    const age = minsAgo(latest.ts);
+    const stale = age > STALE_MIN;
+    const st = stateFor(latest.mgdl);
+    document.documentElement.style.setProperty('--field', colorFor(st));
+    display.classList.toggle('stale', stale);
+    display.classList.toggle('urgent', !stale && st.startsWith('urgent'));
+    $('trend').textContent = stale ? '' : (ARROWS[latest.dir] || '');
+    numEl.textContent = fmt(latest.mgdl);
+    const m = Math.max(0, Math.round(age));
+    const when = m === 0 ? 'just now' : m + ' min ago';
+    subEl.textContent = '';
+    if (stale) {
+      const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'signal lost';
+      subEl.append(w, ' · last reading ' + when);
+      if (lastError) { const x = document.createElement('span'); x.className = 'err'; x.textContent = lastError; subEl.appendChild(x); }
+      showReveal(true); // staleness never hides
+    } else {
+      subEl.textContent = st + ' · ' + unitLabel() + ' · ' + when;
+      if (lastError) { const x = document.createElement('span'); x.className = 'err'; x.textContent = lastError; subEl.appendChild(x); }
+      releaseReveal();
+    }
+  }
+
+  let forced = false;
+  function showReveal(sticky) {
+    reveal.classList.add('show');
+    clearTimeout(revealTimer);
+    forced = !!sticky;
+    if (!sticky) revealTimer = setTimeout(() => reveal.classList.remove('show'), REVEAL_MS);
+  }
+  function releaseReveal() { if (forced) { forced = false; reveal.classList.remove('show'); } }
+  display.addEventListener('pointerdown', e => {
+    if (e.target.closest('#backBtn')) return;
+    if (forced) return; // a warning is showing and stays until data is fresh
+    if (reveal.classList.contains('show')) { reveal.classList.remove('show'); clearTimeout(revealTimer); }
+    else showReveal(false);
+  });
+
+  /* ---------- demo ---------- */
+  function demoSeries() {
+    const now = Date.now(), out = [];
+    let v = 115;
+    for (let i = 24; i >= 0; i--) {
+      const t = now - i * 5 * 60000;
+      if (S.scen === 'range') v = 110 + Math.sin(i / 3) * 12;
+      else if (S.scen === 'rising') v = 150 + (24 - i) * 6;
+      else if (S.scen === 'falling') v = 150 - (24 - i) * 2 - Math.max(0, 8 - i) * 6;
+      else v = Math.max(50, Math.min(300, v + (Math.random() - .5) * 10 + (118 - v) * .05));
+      out.push({ mgdl: v, ts: t, dir: 'Flat' });
+    }
+    if (S.scen === 'lost') out.forEach(r => r.ts -= 25 * 60000);
+    return out;
+  }
+  function dirFrom(rs) {
+    if (rs.length < 3) return 'Flat';
+    const d = (rs[rs.length - 1].mgdl - rs[rs.length - 3].mgdl) / 2; // per 5 min
+    return d > 15 ? 'DoubleUp' : d > 10 ? 'SingleUp' : d > 5 ? 'FortyFiveUp' : d < -15 ? 'DoubleDown' : d < -10 ? 'SingleDown' : d < -5 ? 'FortyFiveDown' : 'Flat';
+  }
+  function startDemo() {
+    stopSources();
+    lastError = '';
+    readings = demoSeries();
+    readings[readings.length - 1].dir = dirFrom(readings);
+    if (S.scen === 'drift') {
+      let drift = 0;
+      demoTimer = setInterval(() => {
+        const last = readings[readings.length - 1].mgdl;
+        if (Math.random() < .08) drift = (Math.random() < .5 ? -1 : 1) * 8;
+        if (Math.random() < .12) drift = 0;
+        const v = Math.max(48, Math.min(310, last + drift + (Math.random() - .5) * 6 + (drift ? 0 : (118 - last) * .06)));
+        readings.push({ mgdl: v, ts: Date.now(), dir: 'Flat' });
+        if (readings.length > 48) readings.shift();
+        readings[readings.length - 1].dir = dirFrom(readings);
+        render();
+      }, 8000);
+    }
+    render();
+  }
+
+  /* ---------- Nightscout ---------- */
+  function parseSite(raw, tok) {
+    let url = (raw || '').trim(), token = (tok || '').trim();
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    try {
+      const u = new URL(url);
+      const t = u.searchParams.get('token');
+      if (t && !token) token = t;
+      return { base: u.origin + u.pathname.replace(/\/+$/, ''), token };
+    } catch (e) { return { base: '', token }; }
+  }
+  async function fetchNS(raw, tok) {
+    const { base, token } = parseSite(raw, tok);
+    if (!base) throw new Error('that address doesn\'t look right');
+    const q = 'count=36' + (token ? '&token=' + encodeURIComponent(token) : '');
+    let res;
+    try { res = await fetch(base + '/api/v1/entries/sgv.json?' + q, { cache: 'no-store', headers: { Accept: 'application/json' } }); }
+    catch (e) {
+      throw new Error(framed ? 'blocked inside claude.ai, open your hosted copy'
+        : (navigator.onLine === false ? 'iPad is offline' : 'can\'t reach Nightscout (check the address, and that cors is on)'));
+    }
+    if (res.status === 401 || res.status === 403) throw new Error(token ? 'token not accepted' : 'site needs a token');
+    if (res.status === 404) throw new Error('not a Nightscout address (404)');
+    if (!res.ok) throw new Error('Nightscout error ' + res.status);
+    let data;
+    try { data = await res.json(); } catch (e) { throw new Error('unexpected reply, is this a Nightscout address?'); }
+    if (!Array.isArray(data)) throw new Error('unexpected reply from Nightscout');
+    return data
+      .filter(e => typeof e.sgv === 'number' && e.sgv > 20 && typeof e.date === 'number')
+      .map(e => ({ mgdl: e.sgv, ts: e.date, dir: e.direction || 'Flat' }))
+      .sort((a, b) => a.ts - b.ts);
+  }
+  async function pollNS() {
+    try {
+      const rs = await fetchNS(S.nsUrl, S.nsToken);
+      lastError = rs.length ? '' : 'no readings on Nightscout yet';
+      if (rs.length) readings = rs;
+    } catch (e) { lastError = e.message; }
+    render();
+  }
+  function startNightscout() {
+    stopSources();
+    readings = []; lastError = '';
+    render();
+    pollNS();
+    pollTimer = setInterval(pollNS, POLL_MS);
+  }
+  function stopSources() { clearInterval(pollTimer); clearInterval(demoTimer); pollTimer = demoTimer = null; }
+
+  $('testBtn').onclick = async () => {
+    const out = $('testOut');
+    out.className = ''; out.textContent = 'Checking…';
+    try {
+      const rs = await fetchNS($('nsUrl').value, $('nsToken').value);
+      if (!rs.length) { out.className = 'bad'; out.textContent = 'Connected, but Nightscout has no readings yet.'; return; }
+      const l = rs[rs.length - 1];
+      const m = Math.round(minsAgo(l.ts));
+      out.textContent = 'Connected. Latest ' + fmt(l.mgdl) + ' ' + unitLabel() + ', ' + (m <= 0 ? 'just now' : m + ' min ago') + (m > STALE_MIN ? ' (older than 11 min, check the bridge)' : '') + '.';
+      if (m > STALE_MIN) out.className = 'bad';
+    } catch (e) { out.className = 'bad'; out.textContent = 'Not connected: ' + e.message + '.'; }
+  };
+
+  /* ---------- wake lock ---------- */
+  async function grabWake() {
+    if (!('wakeLock' in navigator) || !display.classList.contains('on')) return;
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && display.classList.contains('on')) {
+      grabWake();
+      if (S.src === 'nightscout') pollNS(); else render();
+    }
+  });
+  setInterval(() => { if (display.classList.contains('on')) render(); }, 30000);
+
+  /* ---------- home wiring ---------- */
+  function seg(id, cur, pick) {
+    const wrap = $(id);
+    [...wrap.children].forEach(b => {
+      b.classList.toggle('on', b.dataset.v === cur);
+      b.setAttribute('aria-pressed', b.dataset.v === cur);
+      b.onclick = () => pick(b.dataset.v);
+    });
+  }
+  const shown = mg => S.unit === 'mmol' ? (mg / MG).toFixed(1) : String(Math.round(mg));
+  function syncHome() {
+    $('cLow').value = S.cLow; $('cRange').value = S.cRange; $('cHigh').value = S.cHigh;
+    $('lowT').value = shown(S.low); $('highT').value = shown(S.high);
+    $('lowT').step = $('highT').step = S.unit === 'mmol' ? '0.1' : '1';
+    $('rangeLabel').textContent = shown(S.low) + ' to ' + shown(S.high);
+    $('unitHint').textContent = 'Values in ' + unitLabel() + '. Very low and very high readings breathe faster.';
+    $('nsUrl').value = S.nsUrl; $('nsToken').value = S.nsToken;
+    $('nsFields').style.display = S.src === 'nightscout' ? '' : 'none';
+    $('demoFields').style.display = S.src === 'demo' ? '' : 'none';
+    $('dim').value = S.dim; $('dimVal').textContent = S.dim ? S.dim + '%' : 'off';
+    $('autoStart').checked = S.autoStart;
+    applyColors();
+    seg('srcSeg', S.src, v => { readFields(); S.src = v; syncHome(); });
+    seg('unitSeg', S.unit, v => { readThresholds(); S.unit = v; syncHome(); });
+    seg('scenSeg', S.scen, v => { S.scen = v; syncHome(); });
+  }
+  $('presets').innerHTML = PRESETS.map((p, i) =>
+    '<button type="button" data-i="' + i + '"><b style="background:' + p.cLow + '"></b><b style="background:' + p.cRange + '"></b><b style="background:' + p.cHigh + '"></b>' + p.name + '</button>').join('');
+  $('presets').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const p = PRESETS[+b.dataset.i]; S.cLow = p.cLow; S.cRange = p.cRange; S.cHigh = p.cHigh; syncHome();
+  };
+  ['cLow', 'cRange', 'cHigh'].forEach(id => $(id).addEventListener('input', function () { S[id] = this.value; applyColors(); }));
+  $('resetColors').onclick = () => { Object.assign(S, DEFAULTS); syncHome(); };
+  function readThresholds() {
+    let lo = parseFloat($('lowT').value), hi = parseFloat($('highT').value);
+    if (S.unit === 'mmol') { lo *= MG; hi *= MG; }
+    if (isFinite(lo) && lo >= 36 && lo <= 200) S.low = lo;
+    if (isFinite(hi) && hi > S.low && hi <= 400) S.high = hi;
+    $('rangeLabel').textContent = shown(S.low) + ' to ' + shown(S.high);
+  }
+  function readFields() { S.nsUrl = $('nsUrl').value.trim(); S.nsToken = $('nsToken').value.trim(); }
+  $('lowT').addEventListener('change', () => { readThresholds(); syncHome(); });
+  $('highT').addEventListener('change', () => { readThresholds(); syncHome(); });
+  $('dim').oninput = function () { S.dim = parseInt(this.value, 10) || 0; $('dimVal').textContent = S.dim ? S.dim + '%' : 'off'; };
+  $('autoStart').onchange = function () { S.autoStart = this.checked; };
+
+  function saveAll() {
+    ['src', 'scen', 'nsUrl', 'nsToken', 'unit', 'low', 'high', 'dim', 'cLow', 'cRange', 'cHigh', 'autoStart'].forEach(k => store.set(k, S[k]));
+  }
+  function begin() {
+    $('home').classList.add('hidden');
+    display.classList.add('on');
+    document.body.classList.add('viewing');
+    $('dimmer').style.opacity = S.dim / 100;
+    grabWake();
+    if (S.src === 'nightscout') startNightscout(); else startDemo();
+  }
+  $('startBtn').onclick = () => {
+    readThresholds(); readFields();
+    if (S.src === 'nightscout') {
+      const p = parseSite(S.nsUrl, S.nsToken);
+      if (!p.base) { $('homeStatus').textContent = 'Enter your Nightscout address, or switch to Demo.'; return; }
+      S.nsUrl = p.base; S.nsToken = p.token;
+    }
+    $('homeStatus').textContent = '';
+    saveAll();
+    const el = document.documentElement;
+    try { (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); } catch (e) {}
+    begin();
+  };
+  $('backBtn').onclick = () => {
+    stopSources();
+    try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null;
+    try { (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document); } catch (e) {}
+    display.classList.remove('on');
+    document.body.classList.remove('viewing');
+    reveal.classList.remove('show');
+    $('home').classList.remove('hidden');
+    syncHome();
+  };
+
+  syncHome();
+  const saved = store.get('src') !== null;
+  if (saved && S.autoStart && (S.src === 'demo' || S.nsUrl)) begin();
+}
+</script>
+</body>
+</html>
